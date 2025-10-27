@@ -113,7 +113,7 @@
         <div class="bg-white/20 backdrop-blur-lg shadow-2xl rounded-2xl p-6 md:p-8 w-full max-w-lg">
 
             <!-- Section 1: API Key Input (REMOVED) -->
-            <!-- The API key is now loaded from config.js -->
+            <!-- The API key will be loaded from Vercel's Environment Variables -->
 
             <!-- Section 2: Weather Content (Hidden by default) -->
             <div id="weatherContent" class="hidden">
@@ -235,11 +235,7 @@
 
         </div>
         
-        <!-- 
-          NEW: Load the config.js file first.
-          This file defines the 'apiKey' variable.
-        -->
-        <script src="config.js"></script>
+        <!-- config.js is no longer loaded. -->
 
         <!-- Main application script -->
         <script>
@@ -251,9 +247,9 @@
             let units = "metric"; // Default units
             let localTimeInterval = null; // To hold the setInterval ID
 
-            // --- API Key is now loaded from config.js ---
-            // The 'apiKey' variable is now globally available
-            // from the file above.
+            // --- API Key will be injected by Vercel ---
+            // This is a placeholder that Vercel's build process will replace.
+            let apiKey = '%PUBLIC_WEATHER_API_KEY%';
             
             // --- DOM ELEMENTS ---
             const weatherBody = document.getElementById('weatherBody');
@@ -371,11 +367,15 @@
              */
             async function fetchWeatherData(params) {
                 // Check for apiKey is now done in DOMContentLoaded
+                if (!apiKey || apiKey.startsWith('%PUBLIC_')) {
+                    showError("API Key is not configured. Please add it to Vercel Environment Variables.");
+                    return;
+                }
                 
                 toggleLoading(true);
                 const queryParams = new URLSearchParams({
                     ...params,
-                    appid: apiKey, // This variable comes from config.js
+                    appid: apiKey, // This variable will come from Vercel
                     units: units // Use state variable
                 });
 
@@ -392,7 +392,7 @@
                     if (!currentResponse.ok || !forecastResponse.ok) {
                         let errorMsg = "Could not fetch weather data. Check city name or API Key.";
                         if (currentResponse.status === 401 || forecastResponse.status === 401) {
-                            errorMsg = "Invalid API Key. Please check the key in your config.js file.";
+                            errorMsg = "Invalid API Key. Please check the key in your Vercel settings.";
                         }
                         if (currentResponse.status === 404 || forecastResponse.status === 404) {
                             errorMsg = "City not found. Please try again.";
@@ -415,12 +415,7 @@
 
                 } catch (error) {
                     console.error("Weather fetch error:", error);
-                    // Check if error message is about API key and use the specific message
-                    if (error.message.includes("Invalid API Key")) {
-                         showError("Invalid API Key. Please check the key in your config.js file.");
-                    } else {
-                        showError(error.message);
-                    }
+                    showError(error.message);
                 } finally {
                     toggleLoading(false);
                 }
@@ -656,18 +651,19 @@
                 }
 
                 // Check if the API key is the placeholder
-                // We add a check for 'typeof apiKey' in case config.js fails to load
-                if (typeof apiKey === 'undefined' || apiKey === "YOUR_NEW_API_KEY_HERE" || !apiKey) {
-                    console.error("Please add your API key to config.js and ensure it's loaded.");
-                    showError("API Key is not set. Please check the config.js file.");
-                    weatherContent.classList.add('hidden'); // Hide content
-                    loading.classList.add('hidden'); // Hide loader
+                if (apiKey.startsWith('%PUBLIC_') || !apiKey) {
+                    console.error("API Key not found or not replaced by build.");
+                    showError("API Key is not configured in Vercel settings.");
+                    weatherContent.classList.add('hidden');
+//Two-Factor Authentication
+                    loading.classList.add('hidden');
                 } else {
                     // API key is present, load the app
                     weatherContent.classList.remove('hidden');
                     lucide.createIcons(); // Now this will work
                     fetchWeatherData({ q: 'Nellore' }); // Load default weather
                 }
+
 
                 // Attach event listeners for search
                 searchButton.addEventListener('click', searchWeatherByCity);
@@ -684,4 +680,3 @@
         </script>
     </body>
     </html>
-

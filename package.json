@@ -1,0 +1,8 @@
+{
+  "name": "weather-app-static",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "sed -i 's|%PUBLIC_WEATHER_API_KEY%|$PUBLIC_WEATHER_API_KEY|g' index.html"
+  }
+}
