@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Weather App</title>
+        <!-- Load Tailwind CSS -->
+        <script src="https://cdn.tailwindcss.com"></script>
+        <!-- Load Lucide icons (Corrected) -->
+        <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+        <!-- Set Inter font -->
+        <script>
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: {
+                            sans: ['Inter', 'sans-serif'],
+                        },
+                        // Add animation keyframes
+                        keyframes: {
+                            fadeInUp: {
+                                '0%': { opacity: '0', transform: 'translateY(20px)' },
+                                '100%': { opacity: '1', transform: 'translateY(0)' },
+                            },
+                        },
+                        animation: {
+                            'fade-in-up': 'fadeInUp 0.5s ease-out forwards',
+                        },
+                    },
+                },
+            }
+        </script>
+        <style>
+            /* Custom scrollbar for forecast */
+            .forecast-scrollbar::-webkit-scrollbar {
+                height: 6px;
+            }
+            .forecast-scrollbar::-webkit-scrollbar-thumb {
+                background-color: rgba(255, 255, 255, 0.4);
+                border-radius: 10px;
+            }
+            .forecast-scrollbar::-webkit-scrollbar-track {
+                background: rgba(0, 0, 0, 0.1);
+                border-radius: 10px;
+            }
+            /* Hide number input spinners */
+            input[type=number]::-webkit-inner-spin-button,
+            input[type=number]::-webkit-outer-spin-button {
+                -webkit-appearance: none;
+                margin: 0;
+            }
+            input[type=number] {
+                -moz-appearance: textfield;
+            }
+
+            /* --- Dynamic Background Classes --- */
+            body {
+                /* Smooth transition for background changes */
+                transition: background 1s ease-in-out;
+            }
+            .bg-default { background-image: linear-gradient(to bottom right, #3b82f6, #8b5cf6); }
+            .bg-clear-day { background-image: linear-gradient(to bottom right, #2563eb, #fbbf24); }
+            .bg-cloudy-day { background-image: linear-gradient(to bottom right, #6b7280, #cbd5e1); }
+            .bg-rainy-day { background-image: linear-gradient(to bottom right, #4b5563, #374151); }
+            .bg-snow-day { background-image: linear-gradient(to bottom right, #d1d5db, #f9fafb); }
+            .bg-night { background-image: linear-gradient(to bottom right, #1f2937, #4338ca); }
+            .bg-mist { background-image: linear-gradient(to bottom right, #9ca3af, #e5e7eb); }
+
+            /* Add a class for elements that need to change text color on light backgrounds (like snow) */
+            .text-dark-on-light {
+                color: #e5e7eb; /* Default text color */
+            }
+            .bg-snow-day .text-dark-on-light,
+            .bg-mist .text-dark-on-light {
+                color: #374151; /* Darker text for light bg */
+            }
+            
+            /* Fix placeholder */
+            .bg-snow-day .placeholder-blue-100::placeholder,
+            .bg-mist .placeholder-blue-100::placeholder {
+                color: #6b7280;
+            }
+            
+            /* Fix input background */
+            .bg-snow-day .bg-white\/30,
+            .bg-mist .bg-white\/30 {
+                 background-color: rgba(107, 114, 128, 0.3); /* Darker input bg for light bg */
+            }
+
+            /* --- NEW RULES for light backgrounds --- */
+
+            /* Fix light blue text (descriptions, labels) */
+            .bg-snow-day .text-blue-100,
+            .bg-mist .text-blue-100 {
+                color: #4b5563; /* Medium-dark gray */
+            }
+
+            /* Fix white text (used in input) */
+            .bg-snow-day #cityInput.text-white,
+            .bg-mist #cityInput.text-white {
+                color: #1f2937; /* Very dark gray */
+            }
+
+            /* Fix loading spinner border */
+            .bg-snow-day .animate-spin.border-white,
+            .bg-mist .animate-spin.border-white {
+                border-color: #4b5563; /* Dark gray for all borders */
+            }
+        </style>
+    </head>
+    <body id="weatherBody" class="font-sans bg-default min-h-screen flex items-center justify-center p-4 text-white text-dark-on-light transition-all duration-1000">
+
+        <div class="bg-white/20 backdrop-blur-lg shadow-2xl rounded-2xl p-6 md:p-8 w-full max-w-lg">
+
+            <!-- Section 1: API Key Input (REMOVED) -->
+            <!-- The API key is now loaded from config.js -->
+
+            <!-- Section 2: Weather Content (Hidden by default) -->
+            <div id="weatherContent" class="hidden">
+                
+                <!-- Search Bar -->
+                <div class="flex space-x-2 mb-4">
+                    <input type="text" id="cityInput" placeholder="Enter city name..." class="flex-grow px-4 py-3 rounded-lg bg-white/30 text-white placeholder-blue-100 focus:outline-none focus:ring-2 focus:ring-white/80 border-0">
+                    <button id="searchButton" class="bg-white text-blue-600 p-3 rounded-lg shadow-md hover:bg-gray-100 transition duration-300">
+                        <i data-lucide="search" class="w-6 h-6"></i>
+                    </button>
+                    <button id="locationButton" class="bg-white text-blue-600 p-3 rounded-lg shadow-md hover:bg-gray-100 transition duration-300">
+                        <i data-lucide="map-pin" class="w-6 h-6"></i>
+                    </button>
+                </div>
+
+                <!-- Loading Spinner -->
+                <div id="loading" class="text-center py-10 hidden">
+                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto"></div>
+                    <p class="mt-2 text-lg">Fetching weather...</p>
+                </div>
+
+                <!-- Error Display -->
+                <div id="errorDisplay" class="hidden bg-red-500/80 text-white p-4 rounded-lg text-center mb-4">
+                    <p id="errorMessage"></p>
+                </div>
+
+                <!-- Main Weather Display -->
+                <div id="weatherDisplay" class="text-center space-y-4">
+                    
+                    <!-- Current Conditions -->
+                    <div>
+                        <h2 id="cityName" class="text-3xl font-bold">--</h2>
+                        <!-- NEW: Live Local Time -->
+                        <p id="localTime" class="text-lg text-blue-100">--:--:-- --</p>
+                        <p id="currentDescription" class="text-lg text-blue-100 mt-2">--</p>
+                    </div>
+
+                    <div class="flex items-center justify-center space-x-2 sm:space-x-4">
+                        <img id="currentIcon" src="https://placehold.co/100x100/transparent/transparent?text=." alt="Weather Icon" class="w-24 h-24 -m-2">
+                        <h1 id="currentTemp" class="text-7xl font-extrabold tracking-tighter">--°</h1>
+                        <!-- NEW: Unit Toggle Buttons -->
+                        <div class="text-xl -ml-2 sm:ml-0">
+                            <button id="unitToggleC" class="font-bold opacity-100 transition-opacity duration-300">°C</button>
+                            <span class="opacity-50 mx-1">/</span>
+                            <button id="unitToggleF" class="font-bold opacity-50 transition-opacity duration-300">°F</button>
+                        </div>
+                    </div>
+
+                    <!-- Details Grid -->
+                    <div class="grid grid-cols-2 gap-4 text-left bg-black/10 p-4 rounded-lg">
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="thermometer-sun" class="w-5 h-5 text-blue-100"></i>
+                            <div>
+                                <p class="text-sm text-blue-100">Feels Like</p>
+                                <p id="feelsLike" class="font-bold text-lg">--°</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="droplet" class="w-5 h-5 text-blue-100"></i>
+                            <div>
+                                <p class="text-sm text-blue-100">Humidity</p>
+                                <p id="humidity" class="font-bold text-lg">--%</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="wind" class="w-5 h-5 text-blue-100"></i>
+                            <div>
+                                <p class="text-sm text-blue-100">Wind Speed</p>
+                                <p id="windSpeed" class="font-bold text-lg">--</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="gauge" class="w-5 h-5 text-blue-100"></i>
+                            <div>
+                                <p class="text-sm text-blue-100">Pressure</p>
+                                <p id="pressure" class="font-bold text-lg">-- hPa</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sunrise & Sunset -->
+                    <div class="grid grid-cols-2 gap-4 text-left bg-black/10 p-4 rounded-lg">
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="sunrise" class="w-5 h-5 text-yellow-300"></i>
+                            <div>
+                                <p class="text-sm text-blue-100">Sunrise</p>
+                                <p id="sunriseTime" class="font-bold text-lg">--:-- AM</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="sunset" class="w-5 h-5 text-orange-400"></i>
+                            <div>
+                                <p class="text-sm text-blue-100">Sunset</p>
+                                <p id="sunsetTime" class="font-bold text-lg">--:-- PM</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- NEW: Hourly Forecast -->
+                    <div class="pt-4">
+                        <h3 class="text-xl font-bold text-left mb-3">Hourly Forecast (Next 24h)</h3>
+                        <div id="hourlyForecastContainer" class="flex space-x-3 overflow-x-auto pb-2 forecast-scrollbar">
+                            <!-- Hourly cards will be injected here -->
+                            <p class="text-blue-100 text-sm">Loading forecast...</p>
+                        </div>
+                    </div>
+
+                    <!-- Forecast -->
+                    <div class="pt-4">
+                        <h3 class="text-xl font-bold text-left mb-3">5-Day Forecast</h3>
+                        <div id="forecastContainer" class="flex space-x-3 overflow-x-auto pb-2 forecast-scrollbar">
+                            <!-- Forecast cards will be injected here -->
+                            <p class="text-blue-100 text-sm">Loading forecast...</p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+        
+        <!-- 
+          NEW: Load the config.js file first.
+          This file defines the 'apiKey' variable.
+        -->
+        <script src="config.js"></script>
+
+        <!-- Main application script -->
+        <script>
+            // --- CONSTANTS ---
+            const CURRENT_WEATHER_URL = "https://api.openweathermap.org/data/2.5/weather";
+            const FORECAST_URL = "https://api.openweathermap.org/data/2.5/forecast";
+            
+            // --- STATE ---
+            let units = "metric"; // Default units
+            let localTimeInterval = null; // To hold the setInterval ID
+
+            // --- API Key is now loaded from config.js ---
+            // The 'apiKey' variable is now globally available
+            // from the file above.
+            
+            // --- DOM ELEMENTS ---
+            const weatherBody = document.getElementById('weatherBody');
+            const weatherContent = document.getElementById('weatherContent');
+            const cityInput = document.getElementById('cityInput');
+            const searchButton = document.getElementById('searchButton');
+            const locationButton = document.getElementById('locationButton');
+            const unitToggleC = document.getElementById('unitToggleC');
+            const unitToggleF = document.getElementById('unitToggleF');
+
+            const loading = document.getElementById('loading');
+            const errorDisplay = document.getElementById('errorDisplay');
+            const errorMessage = document.getElementById('errorMessage');
+            const weatherDisplay = document.getElementById('weatherDisplay');
+
+            // Current Weather Elements
+            const cityName = document.getElementById('cityName');
+            const localTime = document.getElementById('localTime'); // New
+            const currentDescription = document.getElementById('currentDescription');
+            const currentIcon = document.getElementById('currentIcon');
+            const currentTemp = document.getElementById('currentTemp');
+            const feelsLike = document.getElementById('feelsLike');
+            const humidity = document.getElementById('humidity');
+            const windSpeed = document.getElementById('windSpeed');
+            const pressure = document.getElementById('pressure');
+            const sunriseTime = document.getElementById('sunriseTime');
+            const sunsetTime = document.getElementById('sunsetTime');
+            
+            // Forecast Elements
+            const hourlyForecastContainer = document.getElementById('hourlyForecastContainer'); // New
+            const forecastContainer = document.getElementById('forecastContainer');
+
+            // --- CORE FUNCTIONS ---
+
+            /**
+             * Toggles the loading spinner visibility.
+             * @param {boolean} isLoading - Whether to show the loader.
+             */
+            function toggleLoading(isLoading) {
+                if (isLoading) {
+                    loading.classList.remove('hidden');
+                    weatherDisplay.classList.add('hidden');
+                    hideError(); // Hide old errors
+                } else {
+                    loading.classList.add('hidden');
+                    weatherDisplay.classList.remove('hidden');
+                }
+            }
+
+            /**
+             * Shows an error message in the UI.
+             * @param {string} message - The error message to display.
+             */
+            function showError(message) {
+                errorMessage.textContent = message;
+                errorDisplay.classList.remove('hidden');
+                loading.classList.add('hidden'); // Hide loader on error
+                weatherDisplay.classList.add('hidden'); // Hide weather data on error
+
+                // Hide the error after 5 seconds
+                setTimeout(hideError, 5000);
+            }
+
+            /**
+             * Hides the error message box.
+             */
+            function hideError() {
+                errorDisplay.classList.add('hidden');
+                errorMessage.textContent = '';
+            }
+
+            /**
+             * Fetches weather data based on city search.
+             */
+            function searchWeatherByCity() {
+                const city = cityInput.value.trim();
+                if (!city) {
+                    showError("Please enter a city name.");
+                    weatherDisplay.classList.remove('hidden'); // Keep showing last good data
+                    return;
+                }
+                fetchWeatherData({ q: city });
+                cityInput.value = ''; // Clear input
+            }
+
+            /**
+             * Fetches weather data based on user's geolocation.
+             */
+            function searchWeatherByLocation() {
+                if (!navigator.geolocation) {
+                    showError("Geolocation is not supported by your browser.");
+                    return;
+                }
+
+                toggleLoading(true);
+
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        fetchWeatherData({
+                            lat: position.coords.latitude,
+                            lon: position.coords.longitude
+                        });
+                    },
+                    (error) => {
+                        showError("Unable to retrieve your location. Please search by city.");
+                        // If we failed to get location, stop loading and show old data
+                        toggleLoading(false);
+                    }
+                );
+            }
+
+            /**
+             * Main function to fetch both current weather and forecast data.
+             * @param {object} params - Query parameters (e.g., {q: 'London'} or {lat: 51, lon: 0})
+             */
+            async function fetchWeatherData(params) {
+                // Check for apiKey is now done in DOMContentLoaded
+                
+                toggleLoading(true);
+                const queryParams = new URLSearchParams({
+                    ...params,
+                    appid: apiKey, // This variable comes from config.js
+                    units: units // Use state variable
+                });
+
+                const currentUrl = `${CURRENT_WEATHER_URL}?${queryParams}`;
+                const forecastUrl = `${FORECAST_URL}?${queryParams}`;
+
+                try {
+                    // Fetch both APIs in parallel
+                    const [currentResponse, forecastResponse] = await Promise.all([
+                        fetch(currentUrl),
+                        fetch(forecastUrl)
+                    ]);
+
+                    if (!currentResponse.ok || !forecastResponse.ok) {
+                        let errorMsg = "Could not fetch weather data. Check city name or API Key.";
+                        if (currentResponse.status === 401 || forecastResponse.status === 401) {
+                            errorMsg = "Invalid API Key. Please check the key in your config.js file.";
+                        }
+                        if (currentResponse.status === 404 || forecastResponse.status === 404) {
+                            errorMsg = "City not found. Please try again.";
+                        }
+                        throw new Error(errorMsg);
+                    }
+
+                    const currentData = await currentResponse.json();
+                    const forecastData = await forecastResponse.json();
+
+                    // Update UI with new data
+                    displayCurrentWeather(currentData);
+                    // Pass forecast list and timezone info to new display functions
+                    displayHourlyForecast(forecastData.list, currentData.timezone, currentData.sys.country);
+                    displayDailyForecast(forecastData.list);
+                    updateBackground(currentData.weather[0].icon, currentData.sys.country);
+                    
+                    // All good, hide errors
+                    hideError();
+
+                } catch (error) {
+                    console.error("Weather fetch error:", error);
+                    // Check if error message is about API key and use the specific message
+                    if (error.message.includes("Invalid API Key")) {
+                         showError("Invalid API Key. Please check the key in your config.js file.");
+                    } else {
+                        showError(error.message);
+                    }
+                } finally {
+                    toggleLoading(false);
+                }
+            }
+
+            /**
+             * Updates the DOM with current weather data.
+             * @param {object} data - The current weather data from OWM.
+             */
+            function displayCurrentWeather(data) {
+                cityName.textContent = `${data.name}, ${data.sys.country}`;
+                currentDescription.textContent = data.weather[0].description.replace(
+                    /\b\w/g, char => char.toUpperCase() // Capitalize first letter of each word
+                );
+                currentIcon.src = `https://openweathermap.org/img/wn/${data.weather[0].icon}@2x.png`;
+                currentIcon.alt = data.weather[0].description;
+                currentTemp.textContent = `${Math.round(data.main.temp)}°`;
+                feelsLike.textContent = `${Math.round(data.main.feels_like)}°`;
+                humidity.textContent = `${data.main.humidity}%`;
+                // NEW: Update wind speed unit
+                windSpeed.textContent = `${data.wind.speed.toFixed(1)} ${units === 'metric' ? 'm/s' : 'mph'}`;
+                pressure.textContent = `${data.main.pressure} hPa`;
+
+                // Format and display sunrise/sunset
+                const sunrise = formatTime(data.sys.sunrise, data.timezone, data.sys.country);
+                const sunset = formatTime(data.sys.sunset, data.timezone, data.sys.country);
+                sunriseTime.textContent = sunrise;
+                sunsetTime.textContent = sunset;
+
+                // NEW: Update local time
+                if (localTimeInterval) clearInterval(localTimeInterval); // Clear existing timer
+                const timezoneOffset = data.timezone;
+                updateLocalTime(timezoneOffset); // Call once immediately
+                localTimeInterval = setInterval(() => updateLocalTime(timezoneOffset), 1000); // Update every second
+            }
+
+            /**
+             * NEW: Updates the local time display every second.
+             * @param {number} timezoneOffset - Offset from UTC in seconds.
+             */
+            function updateLocalTime(timezoneOffset) {
+                const now = new Date();
+                const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+                const cityTime = new Date(utc + (timezoneOffset * 1000));
+                localTime.textContent = cityTime.toLocaleTimeString('en-US', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: true
+                });
+            }
+
+             /**
+             * NEW: Processes and displays the 24-hour hourly forecast.
+             * @param {array} list - The forecast list from OWM.
+             * @param {number} timezone - Timezone offset from UTC in seconds.
+             * @param {string} countryCode - Country code for time formatting.
+             */
+            function displayHourlyForecast(list, timezone, countryCode) {
+                hourlyForecastContainer.innerHTML = ''; // Clear previous forecast
+
+                // Get the next 8 entries (24 hours in 3-hr blocks)
+                list.slice(0, 8).forEach((item, index) => {
+                    const time = formatTime(item.dt, timezone, countryCode);
+                    const temp = Math.round(item.main.temp);
+                    const icon = item.weather[0].icon;
+
+                    const card = document.createElement('div');
+                    card.className = "bg-white/20 p-3 rounded-lg text-center flex-shrink-0 w-24 opacity-0"; // Start as opacity-0
+                    // Apply animation with a staggered delay
+                    card.style.animationDelay = `${index * 0.1}s`;
+                    card.classList.add('animate-fade-in-up');
+
+                    card.innerHTML = `
+                        <p class="font-semibold text-sm">${time}</p>
+                        <img src="https://openweathermap.org/img/wn/${icon}.png" alt="weather" class="w-12 h-12 mx-auto">
+                        <p class="font-bold text-base">${temp}°</p>
+                    `;
+                    hourlyForecastContainer.appendChild(card);
+                });
+            }
+
+
+            /**
+             * Processes and displays the 5-day forecast.
+             * @param {array} list - The forecast list from OWM.
+             */
+            function displayDailyForecast(list) {
+                forecastContainer.innerHTML = ''; // Clear previous forecast
+
+                // OWM provides 3-hour intervals. We need to group them by day.
+                const dailyData = {};
+
+                list.forEach(item => {
+                    const date = item.dt_txt.split(' ')[0]; // Get 'YYYY-MM-DD'
+
+                    if (!dailyData[date]) {
+                        dailyData[date] = {
+                            temps: [],
+                            icons: {}, // To find the most common icon
+                            descriptions: {} // To find the most common description
+                        };
+                    }
+
+                    dailyData[date].temps.push(item.main.temp);
+                    
+                    const icon = item.weather[0].icon;
+                    const desc = item.weather[0].description;
+                    
+                    // Count occurrences of icons and descriptions
+                    dailyData[date].icons[icon] = (dailyData[date].icons[icon] || 0) + 1;
+                    dailyData[date].descriptions[desc] = (dailyData[date].descriptions[desc] || 0) + 1;
+                });
+
+                // Iterate over the grouped daily data and create cards
+                let dayIndex = 0;
+                Object.keys(dailyData).slice(0, 5).forEach(date => { // Limit to 5 days
+                    const day = dailyData[date];
+                    
+                    const minTemp = Math.round(Math.min(...day.temps));
+                    const maxTemp = Math.round(Math.max(...day.temps));
+                    
+                    // Find the most frequent icon for the day
+                    const mostFrequentIcon = Object.keys(day.icons).reduce(
+                        (a, b) => day.icons[a] > day.icons[b] ? a : b
+                    );
+                    
+                    const dayName = new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+
+                    const card = document.createElement('div');
+                    card.className = "bg-white/20 p-3 rounded-lg text-center flex-shrink-0 w-24 opacity-0"; // Start as opacity-0
+                    // Apply animation with a staggered delay
+                    card.style.animationDelay = `${dayIndex * 0.1}s`;
+                    card.classList.add('animate-fade-in-up');
+
+                    card.innerHTML = `
+                        <p class="font-semibold text-sm">${dayName}</p>
+                        <img src="https://openweathermap.org/img/wn/${mostFrequentIcon}.png" alt="weather" class="w-12 h-12 mx-auto">
+                        <p class="font-bold text-base">${maxTemp}°</p>
+                        <p class="text-sm text-blue-100">${minTemp}°</p>
+                    `;
+                    forecastContainer.appendChild(card);
+                    dayIndex++;
+                });
+            }
+
+            /**
+             * Formats a UNIX timestamp into a local time string (e.g., "6:30 AM").
+             * @param {number} timestamp - UNIX timestamp in seconds.
+             * @param {number} timezone - Timezone offset from UTC in seconds.
+             * @param {string} countryCode - Country code (e.g., 'US') for locale formatting.
+             */
+            function formatTime(timestamp, timezone, countryCode) {
+                const localTime = new Date((timestamp + timezone) * 1000);
+                
+                // Use 'en-GB' for 24-hour clock, 'en-US' for 12-hour AM/PM
+                // Default to 'en-US' unless it's a known 24-hour region
+                let locale = 'en-US';
+                if (countryCode && !['US', 'CA', 'AU', 'NZ', 'PH'].includes(countryCode)) {
+                    locale = 'en-GB';
+                }
+
+                return localTime.toLocaleTimeString(locale, {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    timeZone: 'UTC' // We've already manually applied the offset
+                });
+            }
+
+            /**
+             * Updates the body background based on the weather icon.
+             * @param {string} icon - OWM weather icon code (e.g., "01d", "10n").
+             */
+            function updateBackground(icon) {
+                const body = document.getElementById('weatherBody');
+                // Remove all existing bg classes
+                body.classList.remove('bg-default', 'bg-clear-day', 'bg-cloudy-day', 'bg-rainy-day', 'bg-snow-day', 'bg-night', 'bg-mist');
+
+                if (icon.endsWith('n')) {
+                    body.classList.add('bg-night');
+                } else if (icon.startsWith('01')) {
+                    body.classList.add('bg-clear-day');
+                } else if (icon.startsWith('02') || icon.startsWith('03') || icon.startsWith('04')) {
+                    body.classList.add('bg-cloudy-day');
+                } else if (icon.startsWith('09') || icon.startsWith('10')) {
+                    body.classList.add('bg-rainy-day');
+                } else if (icon.startsWith('11')) {
+                    body.classList.add('bg-rainy-day'); // Thunderstorm also rainy
+                } else if (icon.startsWith('13')) {
+                    body.classList.add('bg-snow-day');
+                } else if (icon.startsWith('50')) {
+                    body.classList.add('bg-mist');
+                } else {
+                    body.classList.add('bg-default');
+                }
+            }
+
+            /**
+             * NEW: Updates the units and re-fetches data.
+             * @param {string} newUnits - "metric" or "imperial".
+             */
+            function updateUnits(newUnits) {
+                if (units === newUnits) return; // No change
+
+                units = newUnits;
+                localStorage.setItem('weatherUnits', units); // Save preference
+
+                // Update button visuals
+                unitToggleC.classList.toggle('opacity-100', units === 'metric');
+                unitToggleC.classList.toggle('opacity-50', units !== 'metric');
+                unitToggleF.classList.toggle('opacity-100', units === 'imperial');
+                unitToggleF.classList.toggle('opacity-50', units !== 'imperial');
+
+                // Re-fetch weather for the currently displayed city
+                const currentCity = cityName.textContent.split(',')[0];
+                if (currentCity && currentCity !== '--') {
+                    fetchWeatherData({ q: currentCity });
+                }
+            }
+
+
+            // --- EVENT LISTENERS & APP INITIALIZATION ---
+            document.addEventListener('DOMContentLoaded', () => {
+                // NEW: Load saved units preference
+                const savedUnits = localStorage.getItem('weatherUnits');
+                if (savedUnits) {
+                    units = savedUnits;
+                    // Update button visuals immediately
+                    unitToggleC.classList.toggle('opacity-100', units === 'metric');
+                    unitToggleC.classList.toggle('opacity-50', units !== 'metric');
+                    unitToggleF.classList.toggle('opacity-100', units === 'imperial');
+                    unitToggleF.classList.toggle('opacity-50', units !== 'imperial');
+                }
+
+                // Check if the API key is the placeholder
+                // We add a check for 'typeof apiKey' in case config.js fails to load
+                if (typeof apiKey === 'undefined' || apiKey === "YOUR_NEW_API_KEY_HERE" || !apiKey) {
+                    console.error("Please add your API key to config.js and ensure it's loaded.");
+                    showError("API Key is not set. Please check the config.js file.");
+                    weatherContent.classList.add('hidden'); // Hide content
+                    loading.classList.add('hidden'); // Hide loader
+                } else {
+                    // API key is present, load the app
+                    weatherContent.classList.remove('hidden');
+                    lucide.createIcons(); // Now this will work
+                    fetchWeatherData({ q: 'Nellore' }); // Load default weather
+                }
+
+                // Attach event listeners for search
+                searchButton.addEventListener('click', searchWeatherByCity);
+                cityInput.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') searchWeatherByCity();
+                });
+                
+                locationButton.addEventListener('click', searchWeatherByLocation);
+
+                // NEW: Attach listeners for unit toggle
+                unitToggleC.addEventListener('click', () => updateUnits('metric'));
+                unitToggleF.addEventListener('click', () => updateUnits('imperial'));
+            });
+        </script>
+    </body>
+    </html>
+

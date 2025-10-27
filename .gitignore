@@ -1,0 +1,5 @@
+This file tells Git to ignore specific files.
+
+We will ignore the config.js file to keep our API key secret.
+
+config.js
